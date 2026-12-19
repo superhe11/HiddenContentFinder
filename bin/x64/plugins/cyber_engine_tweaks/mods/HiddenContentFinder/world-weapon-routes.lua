@@ -1,0 +1,2 @@
+-- Native identities; runtime terminal position is an anchor, not a pickup location.
+return {{id="bfc_9000", kind="item", itemId="Items.Preset_Dildo_SexShop", after="quests/main_quest/act_01/q101_resurrection", anchorRecord="FastTravelPoints.std_rcr_dataterm_08", anchorEP1=false, hint="BFC 9000: у плотины «Петрохем» в Ранчо-Коронадо найди разбитый аэродин на скальном уступе. После боя обыщи Хьюго Сельвига.", condition="Ориентир: Смотровая площадка дамбы. Метка у терминала, не у оружия."}}

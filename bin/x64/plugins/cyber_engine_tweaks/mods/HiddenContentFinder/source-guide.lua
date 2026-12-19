@@ -1,6 +1,7 @@
+local i18n = require('i18n')
+local vendorStaticCheck = require('vendor-static-check')
 -- Search locations are separate from receipts, pickup coordinates and quest progress.
 local M={}
-local i18n=require('i18n')
 local market={x=-1401.84,y=-2007.07,z=71.86,label='Чёрный рынок на стадионе'}
 local drones={x=-1478.24,y=-2609.03,z=85.79,label='Футляры на базе «Вудуистов»'}
 local droneLoot={x=-1545.93,y=-2603.35,z=85.50,label='Дрон у входа на базу'}
@@ -64,7 +65,7 @@ function M.point(item,status,ctx)
   if status~='conditions' and status~='unknown' and status~='pickup' then return end
   if item.ncpd and (status=='pickup' or status=='unknown') then return item.ncpd end
   if status=='conditions' and (markets[item.id] or item.marketAlternative or item.pickupSource) and ctx.fact('ep1_side_content')>0
-    and require('vendor-static-check').check(item.item or item.itemId,ctx.fact)=='static_conditions_met' then
+    and vendorStaticCheck.check(item.item or item.itemId,ctx.fact)=='static_conditions_met' then
     return market
   end
   if check[item.id] and item.x and item.y and item.z then

@@ -24,10 +24,10 @@ function M.new(items,probe)
     if unknown then return nil end
     return false
   end
-  function cache.step()
+  function cache.step(book)
     for _=1,math.min(8,#ids)do
       local id=ids[cursor];cursor=cursor%#ids+1
-      local ok,value=pcall(probe,id)
+      local ok,value=pcall(probe,id,book)
       if ok and type(value)=='boolean' then values[id]=value else values[id]=nil end
     end
   end

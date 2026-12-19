@@ -1,3 +1,6 @@
+local ironcladProgress = require('ironclad-progress')
+local sourceGuide = require('source-guide')
+local vendorStaticCheck = require('vendor-static-check')
 -- Fallbacks only. Run after positive receipts and live availability.
 local M={}
 local ep='ep1/quests/main_quest/'
@@ -12,7 +15,7 @@ local function yes(ctx,key)return (flag(ctx,key) or 0)>0 end
 local vendors={r_4='Nehan',r_70='Cocktail Stick',r_190='Errata'}
 function M.market(item,ctx)
   if not vendors[item.id] then return end
-  if ctx.fact and require('vendor-static-check').check(item.item,ctx.fact)=='static_conditions_met' then
+  if ctx.fact and vendorStaticCheck.check(item.item,ctx.fact)=='static_conditions_met' then
     return 'conditions','Проверь этот предмет у Герольда на чёрном рынке стадиона.'
   end
 end
@@ -22,7 +25,7 @@ end
 local function shard(item,ctx)
   if not ctx.encrypted or ctx.encrypted(item)~='unavailable' then return 'unknown' end
   local id=item.decryptionItemId
-  if require('source-guide').cracked(id,ctx) then return 'unknown' end
+  if sourceGuide.cracked(id,ctx) then return 'unknown' end
   if ctx.stored and ctx.stored(id) then return 'conditions','Забери чип из тайника Ви и взломай его в разделе «Журнал» → «Чипы».' end
   -- Cleanup locks the station even if its container still holds the shard.
   if id=='Items.sts_ep1_10_crackable_shard' and yes(ctx,'sts_ep1_10_cleanup_done') then
@@ -82,13 +85,13 @@ local function shard(item,ctx)
   if id=='Items.wat_kab_glamdoc_01_shard_crack' then
     return 'conditions','Кабуки, верхний уровень. Ищи футляр «Кодовая фраза» у мешков с мусором и канистр с водой.'
   end
-  return 'unknown',require('source-guide').missing(id)
+  return 'unknown',sourceGuide.missing(id)
 end
 
 function M.blocked(item,ctx)
   local id=item.id
   if id=='c_ironclad_reward_1' and ctx.messageReached and ctx.messageReached(item.requiredMessage) then
-    return require('ironclad-progress').factory(ctx.fact,ctx.journal,ctx.objective)
+    return ironcladProgress.factory(ctx.fact,ctx.journal,ctx.objective)
   end
   if item.ncpd then
     -- A police activity is a search location, never a receipt for its spec or result.

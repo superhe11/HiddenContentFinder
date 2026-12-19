@@ -1,6 +1,9 @@
+local i18n = require('i18n')
+local questTitles = require('quest-titles')
+local membership = require('vendor-membership')
+local vendorStaticCheck = require('vendor-static-check')
 -- Quest state establishes an opportunity, not permanent loss or past ownership.
 local M = {}
-local membership = require('vendor-membership')
 function M.assess(item, state)
   if not item.marketAlternative and membership[item.itemId] ~= 'absent_from_snapshot' then return 'unknown' end
   if state == 'active' then return 'available' end
@@ -15,7 +18,7 @@ function M.pickup(item,read,journal)
   local quest=item.weaponQuest
   local state=quest and journal(quest)
   if state=='active' then return end
-  local shop=require('vendor-static-check').check(item.itemId,read)
+  local shop=vendorStaticCheck.check(item.itemId,read)
   local stadium=read('ep1_side_content')>0
   local otherPath=item.id=='c_apparition' and read('q000_corpo_background')==0
   if source=='quest' and not otherPath and state=='inactive' and shop~='static_conditions_met' then
@@ -27,7 +30,7 @@ function M.pickup(item,read,journal)
       if read('q304_done')>0 then return 'conditions','Возьми заказ «Путь к искуплению» на стадионе.' end
       return 'later','После «Судного дня» возьми заказ «Путь к искуплению» на стадионе.'
     end
-    return 'later',require('i18n').f('В задании «%s».',require('quest-titles')[quest] or quest)
+    return 'later',i18n.f('В задании «%s».',questTitles[quest] or quest)
   end
   if shop=='static_conditions_met' then
     if stadium then return 'conditions','Проверь ассортимент Герольда на стадионе в Пёсьем городе.' end

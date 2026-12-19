@@ -1,3 +1,6 @@
+local soloEnding = require('solo-ending')
+local vendorStaticCheck = require('vendor-static-check')
+local weaponWindow = require('weapon-window')
 -- Positive branch evidence only. A zero flag never proves a lost choice.
 local M={}
 local MAIN='quests/main_quest/act_01/'
@@ -15,9 +18,9 @@ local function active(read,path,kind)
 end
 -- Vendor rules establish stock eligibility only, never actual ownership.
 function M.routeStatus(item,read,journal)
-  if item.pickupSource then return require('weapon-window').pickup(item,read,journal) end
+  if item.pickupSource then return weaponWindow.pickup(item,read,journal) end
   if item.id=='c_doom_doom' then
-    local market=require('vendor-static-check').check(item.itemId,read)
+    local market=vendorStaticCheck.check(item.itemId,read)
     local follow=journal(item.followupQuest)
     local patricia=(fact(read,'sq011_patricia_peaceful_path') or 0)>0 or (fact(read,'sq011_patricia_combat_path') or 0)>0
     if market=='static_conditions_met' then
@@ -34,7 +37,7 @@ function M.routeStatus(item,read,journal)
     end
     if follow=='inactive' and journal(item.story)=='succeeded' then return 'later','В задании «Новый поворот».' end
   elseif item.marketAlternative and (fact(read,'q304_songbirds_path') or 0)>0 then
-    if require('vendor-static-check').check(item.itemId,read)=='static_conditions_met' then
+    if vendorStaticCheck.check(item.itemId,read)=='static_conditions_met' then
       return 'conditions','Проверь ассортимент Герольда на стадионе в Пёсьем городе.'
     end
     return 'conditions','После «Судного дня» проверь чёрный рынок на стадионе.'
@@ -143,7 +146,7 @@ end
 function M.additional(journal,read)
   local rows={}
   local focus=M.focus(roof,journal)
-  if focus and not require('solo-ending').pastChoice(read,journal) then
+  if focus and not soloEnding.pastChoice(read,journal) then
     rows[#rows+1]={informationOnly=true,focus=focus,path='choice_finale_weapons',title='Выбор финала',cards={'c_amnesty','c_pride','c_prejudice','c_caretaker_spade'},message=finale}
   end
   if active(journal,'quests/main_quest/prologue/q003_maelstrom') and (fact(read,'q003_royce_dead') or 0)==0 and (fact(read,'q003_dumdum_dead') or 0)==0 then

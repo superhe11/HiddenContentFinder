@@ -1,12 +1,16 @@
+local catalogGates = require('catalog-gates')
+local review = require('condition-review')
+local i18n = require('i18n')
+local playerBuildSource = require('player-build-source')
+local titles = require('quest-titles')
+local soloEnding = require('solo-ending')
+local weaponBranches = require('weapon-branches')
 -- Where each card stands in the current save, with a one-line reason naming the quest.
 --   available  the overlay can show it now
 --   later      not yet: its quest has not started, or the right stage is not reached
 --   closed     its window was inside a quest that is already over and the game can confirm the card
 --   unknown    outcome not confirmed by the game
 --   done       confirmed by the game
-local titles = require('quest-titles')
-local i18n = require('i18n')
-local review = require('condition-review')
 local M = {}
 local roots = {}
 for path in pairs(titles) do roots[#roots + 1] = path end
@@ -20,7 +24,7 @@ end
 -- The quest the card depends on: 'during' = the window is inside it, 'after' = it opens afterwards.
 local DURING = { 'weaponQuest', 'collectionQuest', 'mapDuring', 'objective', 'untilObjective', 'branchQuest', 'story' }
 local AFTER = { 'after', 'mapAfter', 'journal' }
-local LIFE_PATH_FACTS = require('player-build-source').backgrounds
+local LIFE_PATH_FACTS = playerBuildSource.backgrounds
 local LIFE_PATH_REASONS = {
   StreetKid = 'Только для предыстории «Дитя улиц».',
   Corporate = 'Только для предыстории «Корпорат».',
@@ -37,14 +41,14 @@ end
 function M.governing(item)
   for _, field in ipairs(DURING) do local root = rootOf(item[field]); if root then return root, 'during' end end
   for _, field in ipairs(AFTER) do local root = rootOf(item[field]); if root then return root, 'after' end end
-  local prerequisite=require('catalog-gates').quest(item)
+  local prerequisite=catalogGates.quest(item)
   if prerequisite then return prerequisite,'after' end
 end
 
 -- ctx.done(item), ctx.available(item) -> bool; ctx.journal(path) -> journal state string.
 function M.classify(item, ctx)
   if ctx.done(item) then return 'done' end
-  if item.id=='c_secret_rooftop_wait' and require('solo-ending').pastChoice(ctx.fact,ctx.journal) then
+  if item.id=='c_secret_rooftop_wait' and soloEnding.pastChoice(ctx.fact,ctx.journal) then
     return 'closed','Выбран другой план штурма.'
   end
   local outcome=ctx.choiceOutcome and ctx.choiceOutcome(item)
@@ -74,7 +78,7 @@ function M.classify(item, ctx)
     if market then return market,why end
     return 'closed',sourceClosed
   end
-  local special,reason=require('weapon-branches').routeStatus(item,ctx.fact,ctx.journal)
+  local special,reason=weaponBranches.routeStatus(item,ctx.fact,ctx.journal)
   if special then return special,reason end
   if ctx.available(item) then return 'available' end
   if LIFE_PATH_REASONS[required] and not ctx.lifePath then
@@ -118,12 +122,12 @@ function M.classify(item, ctx)
       return 'closed',i18n.f('Было в задании «%s».',quest)
     end
   end
-  local optionalState,optionalReason=require('catalog-gates').optional(path,state,ctx.fact)
+  local optionalState,optionalReason=catalogGates.optional(path,state,ctx.fact)
   if optionalState then return optionalState,optionalReason end
   -- Past the point of no return nothing in the base game moves until the finale is over; the game
   -- then returns the player to "Ноктюрн ор. 55 №1" with the open world intact.
   local baseGame = path:sub(1, 4) ~= 'ep1/'
-  if ctx.pastNoReturn and baseGame and not require('weapon-branches').finale(item) and state ~= 'succeeded' and state ~= 'failed' then
+  if ctx.pastNoReturn and baseGame and not weaponBranches.finale(item) and state ~= 'succeeded' and state ~= 'failed' then
     return 'later', 'После финала: игра вернёт тебя к «Ноктюрн ор. 55 №1», тогда это станет доступно.'
   end
   if mode == 'during' then
@@ -140,7 +144,7 @@ function M.classify(item, ctx)
       return 'closed', item.closedHint or i18n.f('Было в задании «%s».', quest)
     end
     if state == 'active' then return 'later', item.laterReason end
-    if require('weapon-branches').finale(item) then
+    if weaponBranches.finale(item) then
       if item.id=='c_amnesty' then return 'later',i18n.f('Финал с Панам · «%s»',quest) end
       return 'later',i18n.f('Финал с Бестией · «%s»',quest)
     end

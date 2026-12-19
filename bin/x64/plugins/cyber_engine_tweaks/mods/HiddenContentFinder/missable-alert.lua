@@ -1,11 +1,15 @@
+local i18n = require('i18n')
+local iconicPickups = require('iconic-pickups')
+local data = require('missable-warnings')
+local soloEnding = require('solo-ending')
+local voodooEntryRoutes = require('voodoo-entry-routes')
+local weaponBranches = require('weapon-branches')
 -- Warn while a quest with missable hidden content is running (data: missable-warnings.lua).
 -- Decision warnings name the mutually exclusive rewards before the choice.
-local data = require('missable-warnings')
-local i18n = require('i18n')
 local M = {}
 -- Send the actual pickup instruction in the native notification.
 local pickups={}
-for _,row in ipairs(require('iconic-pickups')) do
+for _,row in ipairs(iconicPickups) do
   pickups[row.id:gsub('^c_', '')]=row.hint
 end
 local twins='ep1/quests/main_quest/q304_netrunners'
@@ -28,9 +32,9 @@ end
 function M.active(readJournal, isOpen, readFact)
   local out = {}
   for _, quest in ipairs(data) do
-    local branch=require('weapon-branches')
+    local branch=weaponBranches
     if readJournal(quest.path) == 'active' and (quest.path~=roof or
-      (branch.focus(roof,readJournal) and not require('solo-ending').pastChoice(readFact,readJournal))) then
+      (branch.focus(roof,readJournal) and not soloEnding.pastChoice(readFact,readJournal))) then
       local open = {}
       local stage=quest.path==twins and nextTwinCard(readJournal,readFact)
       for _,id in ipairs(quest.cards) do
@@ -45,14 +49,14 @@ function M.active(readJournal, isOpen, readFact)
     end
   end
   if readFact then
-    for _,warning in ipairs(require('weapon-branches').additional(readJournal,readFact))do out[#out+1]=warning end
+    for _,warning in ipairs(weaponBranches.additional(readJournal,readFact))do out[#out+1]=warning end
   end
   return out
 end
 
 function M.message(warning)
   if warning.stage then
-    for _,step in ipairs(require('voodoo-entry-routes')) do
+    for _,step in ipairs(voodooEntryRoutes) do
       if step.id==warning.stage or 'c_'..step.id==warning.stage then return i18n.t(step.hint) end
     end
   end

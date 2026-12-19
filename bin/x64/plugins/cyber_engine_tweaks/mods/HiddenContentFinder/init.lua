@@ -135,7 +135,7 @@ local travelRu = require('travel-ru')
 local mapNavigation = require('map-navigation')
 local mapLabels = require('map-labels')
 local iconicOwnership = require('iconic-ownership')
-local iconicCursor, iconicTimer = 1, 0
+local iconicCursor, iconicTimer = 1, .12
 local allItems = {}
 for index, item in ipairs(catalog) do
   item.priority = index
@@ -288,9 +288,10 @@ local itemsById = {}
 for _, item in ipairs(allItems) do itemsById[item.id] = item end
 local ownershipIndex=ownershipEvents.build(allItems)
 local recipeProbe=recipeKnown
-recipeKnown=require('recipe-cache').new(allItems,function(id)return recipeProbe.any({id})end)
-local recipeTimer=0
-local directReadings,readingCache,readingCursor,readingTimer={},{},1,0
+recipeKnown=require('recipe-cache').new(allItems,function(id,book)return recipeProbe.any({id},book)end)
+-- Offset quarter-second polls so they do not all hit the same frame.
+local recipeTimer=.04
+local directReadings,readingCache,readingCursor,readingTimer={},{},1,.08
 for _,item in ipairs(allItems)do if item.journalShard and not item.reference then directReadings[#directReadings+1]=item end end
 local repeatLocationItems = {}
 local anchorItems,anchorTimer={},2
@@ -307,7 +308,7 @@ for _, item in ipairs(allItems) do
   if item.untilMessage then requiredMessages[item.untilMessage]=true end
   for _, path in ipairs(item.completionMessages or {}) do requiredMessages[path]=true end
 end
-local messageStates, messageTimer = {}, 0
+local messageStates, messageTimer = {}, .20
 local rewardStates,rewardTimer={},2
 local activeOpportunities={}
 local function activeOpportunity(item)return activeOpportunities[item.id]==true end
@@ -324,9 +325,9 @@ local seenPrefix = 'hc_finder_v1_seen_'
 local readPrefix = 'hc_finder_v1_read_'
 local nearbyPrefix = 'hc_finder_v1_near_'
 local scanTimer = 5
-local updateRuntime = {states={}, backgroundScan = require('background-scan').new()}
+local updateRuntime = {states={}, backgroundScan = require('background-scan').new(nil, .001, 64)}
 local nearbyTimers = {}
-local referenceStates, referenceIndex, referenceTimer = {}, 1, 0
+local referenceStates, referenceIndex, referenceTimer = {}, 1, .16
 local selectedReferences = {}
 local pinIndex, pinTimer = 1, 0
 local containerIds = {}
@@ -342,17 +343,56 @@ for _, item in ipairs(allItems) do
   end
 end
 local function fact(id) return prefix .. tostring(id) end
+-- Resolve CET modules once, outside per-card and per-frame work.
+local modules = {
+  activityProgress = require('activity-progress'),
+  cardNeeds = require('card-needs'),
+  conditionReview = require('condition-review'),
+  ff06Route = require('ff06-route'),
+  ironcladFlow = require('ironclad-flow'),
+  ironcladProgress = require('ironclad-progress'),
+  questTitles = require('quest-titles'),
+  rollercoasterProgress = require('rollercoaster-progress'),
+  soloEnding = require('solo-ending'),
+  sourceGuide = require('source-guide'),
+  sourceWindows = require('source-windows'),
+  weaponBranches = require('weapon-branches'),
+}
+function updateRuntime.quests()
+  local frame=updateRuntime.frame
+  if not frame then return Game.GetQuestsSystem() end
+  if not frame.quests then frame.quests=Game.GetQuestsSystem() end
+  return frame.quests
+end
+function updateRuntime.journal()
+  local frame=updateRuntime.frame
+  if not frame then return Game.GetJournalManager() end
+  if not frame.journal then frame.journal=Game.GetJournalManager() end
+  return frame.journal
+end
+function updateRuntime.transactions()
+  local frame=updateRuntime.frame
+  if not frame then return Game.GetTransactionSystem() end
+  if not frame.transactions then frame.transactions=Game.GetTransactionSystem() end
+  return frame.transactions
+end
 local function getState(id)
-  local ok, value = pcall(function() return Game.GetQuestsSystem():GetFactStr(fact(id)) end)
+  local ok, value = pcall(function() return updateRuntime.quests():GetFactStr(fact(id)) end)
   if not ok or value == nil then return nil end
   -- Old click-only answers (2/5) are not evidence. Keep the saved facts untouched.
   local state=tonumber(value)
   if state==2 or state==5 then return 0 end
   return state
 end
+-- Our selection facts are written through setState and refreshed by each full scan.
+-- Live checks still validate selected cards and newly loaded saves.
+function updateRuntime.selection(id)
+  if updateRuntime.states[id]==0 then return 0 end
+  return getState(id)
+end
 local function setState(id, value)
   local ok, saved = pcall(function()
-    local quests=Game.GetQuestsSystem()
+    local quests=updateRuntime.quests()
     quests:SetFactStr(fact(id),value)
     return quests:GetFactStr(fact(id))==value
   end)
@@ -384,10 +424,16 @@ end
 local function hasSingleItem(item)
   if not item.itemId then return false end
   local ok, found = pcall(function()
-    local player = Game.GetPlayer()
-    if not iconicOwnership.isV(player) then return nil end
+    local frame=updateRuntime.frame
+    local player=frame and frame.player or Game.GetPlayer()
+    local isV=frame and frame.isV
+    if isV==nil then
+      isV=iconicOwnership.isV(player)
+      if frame then frame.isV=isV end
+    end
+    if not isV then return nil end
     local itemId = ItemID.CreateQuery(TweakDBID.new(item.itemId))
-    local ts = Game.GetTransactionSystem()
+    local ts = updateRuntime.transactions()
     local function quantity(owner)
       local n=ts:GetItemQuantity(owner,itemId)
       if type(n)=='number' and n>=0 and n%1==0 then return n end
@@ -395,7 +441,12 @@ local function hasSingleItem(item)
     local carried=quantity(player)
     if carried and carried>0 then return true end
     if not stashHash then return nil end
-    local stash = Game.FindEntityByID(EntityID.new({hash = stashHash}))
+    -- A missing stash can become available when the next frame streams in.
+    local stash=frame and frame.stash
+    if stash==nil then
+      stash=Game.FindEntityByID(EntityID.new({hash = stashHash}))
+      if frame then frame.stash=stash or false end
+    end
     if not stash then return nil end
     local stored=quantity(stash)
     if stored and stored>0 then return true end
@@ -432,29 +483,33 @@ end
 -- Remember positive ownership, reading or native task confirmation per save.
 -- This is not proof that the source location was visited.
 local function wasObserved(item)
-  if collectionTargets.priorObserved(item,function(key)return Game.GetQuestsSystem():GetFactStr(key)end) then return true end
+  if collectionTargets.priorObserved(item,function(key)return updateRuntime.quests():GetFactStr(key)end) then return true end
   if item.collectionTargets then
-    return collectionTargets.complete(item,function(key)return Game.GetQuestsSystem():GetFactStr(key)end)
+    return collectionTargets.complete(item,function(key)return updateRuntime.quests():GetFactStr(key)end)
   end
-  if not readingPath(item) and iconicOwnership.observed(item, function(key) return Game.GetQuestsSystem():GetFactStr(key) end) then return true end
+  if not readingPath(item) and iconicOwnership.observed(item, function(key) return updateRuntime.quests():GetFactStr(key) end) then return true end
   if not item.itemId and not readingPath(item) and not item.completionMessages and not item.vehicle and not item.containerHash then return false end
-  local ok, state = pcall(function() return Game.GetQuestsSystem():GetFactStr(observationKey(item)) end)
+  local ok, state = pcall(function() return updateRuntime.quests():GetFactStr(observationKey(item)) end)
   return ok and state == 1
 end
 -- Query only catalogued journal paths. Any failed read remains unknown.
+updateRuntime.journalNames={'Inactive','Active','Succeeded','Failed'}
+updateRuntime.journalEnums={}
 local function readJournal(path, className)
   if not path then return 'unknown' end
   local cache = updateRuntime.journalCache
   local key = (className or 'gameJournalQuest') .. ':' .. path
   if cache and cache[key] then return cache[key] end
   local ok, state = pcall(function()
-    local manager = Game.GetJournalManager()
+    local manager = updateRuntime.journal()
     if not manager then return 'unknown' end
     local entry = manager:GetEntryByString(path, className or 'gameJournalQuest')
     if not entry then return 'unknown' end
     local current = manager:GetEntryState(entry)
-    for _, name in ipairs({'Inactive', 'Active', 'Succeeded', 'Failed'}) do
-      if current == Enum.new('gameJournalEntryState', name) then return string.lower(name) end
+    for _, name in ipairs(updateRuntime.journalNames) do
+      local values=updateRuntime.journalEnums
+      if not values[name] then values[name]=Enum.new('gameJournalEntryState',name) end
+      if current == values[name] then return string.lower(name) end
     end
     return 'unknown'
   end)
@@ -465,7 +520,7 @@ end
 local function readGameFact(name)
   local cache = updateRuntime.factCache
   if cache and cache[name] ~= nil then return cache[name] end
-  local value = Game.GetQuestsSystem():GetFactStr(name)
+  local value = updateRuntime.quests():GetFactStr(name)
   if cache and name and type(value)=='number' then cache[name]=value end
   return value
 end
@@ -512,11 +567,11 @@ local function refreshDirectReadings()
     checked[item.id]=true
     if not wasObserved(item) then
       refreshReading(item)
-      if wasShardRead(item) then pcall(function()Game.GetQuestsSystem():SetFactStr(observationKey(item),1)end) end
+      if wasShardRead(item) then pcall(function()updateRuntime.quests():SetFactStr(observationKey(item),1)end) end
     end
   end
   for _,item in ipairs(directReadings)do
-    if getState(item.id)==1 and not wasObserved(item) then update(item);count=count+1;if count>=4 then break end end
+    if updateRuntime.selection(item.id)==1 and not wasObserved(item) then update(item);count=count+1;if count>=4 then break end end
   end
   for _=1,math.min(4,#directReadings)do
     local item=directReadings[readingCursor]
@@ -536,28 +591,28 @@ local function observeItems(add, each)
     pcall(function()
       local container = Game.FindEntityByID(EntityID.new({hash=entry.hash}))
       if container and container:IsEmpty() == true then
-        Game.GetQuestsSystem():SetFactStr(seenPrefix .. tostring(entry.item.id), 1)
+        updateRuntime.quests():SetFactStr(seenPrefix .. tostring(entry.item.id), 1)
       end
     end)
   end)
   each(allItems, function(item)
     if item.collectionTargets then
       collectionTargets.observe(item,
-        function(key)return Game.GetQuestsSystem():GetFactStr(key)end,
-        function(key,value)Game.GetQuestsSystem():SetFactStr(key,value)end,
+        function(key)return updateRuntime.quests():GetFactStr(key)end,
+        function(key,value)updateRuntime.quests():SetFactStr(key,value)end,
         function(target)
-          return iconicOwnership.observed(target,function(key)return Game.GetQuestsSystem():GetFactStr(key)end) or isCollected(target)
+          return iconicOwnership.observed(target,function(key)return updateRuntime.quests():GetFactStr(key)end) or isCollected(target)
         end)
     end
     if (item.itemId or item.journalShard or item.completionMessages or item.vehicle) and not wasObserved(item)
       and (wasShardRead(item) or (not readingPath(item) and (isCollected(item) or vehicleUnlocked(item.vehicle) or completionMessageReached(item)))) then
-      pcall(function() Game.GetQuestsSystem():SetFactStr(observationKey(item), 1) end)
+      pcall(function() updateRuntime.quests():SetFactStr(observationKey(item), 1) end)
     end
   end)
 end
 local function assessReference(item)
   local seenKey = observationKey(item)
-  local ok, seen = pcall(function() return Game.GetQuestsSystem():GetFactStr(seenKey) end)
+  local ok, seen = pcall(function() return updateRuntime.quests():GetFactStr(seenKey) end)
   if ok and seen == 1 then
     referenceStates[item.id] = 'complete'
   else
@@ -567,19 +622,19 @@ local function assessReference(item)
         return iconicOwnership.observed({itemId=id}, readGameFact) or isCollected({itemId = id})
       end,
       function(path) return wasShardRead({journalShard = path}) end,
-      function(stat) return Game.GetStatsSystem():GetStatValue(Game.GetPlayer():GetEntityID(), Enum.new('gamedataStatType',stat)) end,
+      function(stat) return Game.GetStatsSystem():GetStatValue((updateRuntime.frame and updateRuntime.frame.player or Game.GetPlayer()):GetEntityID(), Enum.new('gamedataStatType',stat)) end,
       function(id, days)
         return waitDays.ready(id, days,
           function() return GameTime.Days(Game.GetTimeSystem():GetGameTime()) end,
-          function(key) return Game.GetQuestsSystem():GetFactStr(key) end,
-          function(key, value) Game.GetQuestsSystem():SetFactStr(key, value) end)
+          function(key) return updateRuntime.quests():GetFactStr(key) end,
+          function(key, value) updateRuntime.quests():SetFactStr(key, value) end)
       end,
       vehicleUnlocked,
       function(targets) return recipeKnown.any(targets) end,
       function(path)return readingCache[path] and readingCache[path].available==true or false end)
     referenceStates[item.id] = state
     if state == 'complete' then
-      pcall(function() Game.GetQuestsSystem():SetFactStr(seenKey, 1) end)
+      pcall(function() updateRuntime.quests():SetFactStr(seenKey, 1) end)
     end
   end
 end
@@ -598,21 +653,21 @@ local function scanReference()
   for _ = 1, math.min(10, #extraGems) do
     local item = extraGems[referenceIndex]
     referenceIndex = referenceIndex % #extraGems + 1
-    if getState(item.id)==1 then selectedReferences[item.id]=item end
+    if updateRuntime.selection(item.id)==1 then selectedReferences[item.id]=item end
     if not checked[item.id] then assessReference(item) end
   end
 end
 local function nearbyState(id)
-  local ok, value = pcall(function() return Game.GetQuestsSystem():GetFactStr(nearbyPrefix .. tostring(id)) end)
+  local ok, value = pcall(function() return updateRuntime.quests():GetFactStr(nearbyPrefix .. tostring(id)) end)
   if not ok or value == nil then return nil end
   return tonumber(value)
 end
 local function markNearby(id, value)
-  return pcall(function() Game.GetQuestsSystem():SetFactStr(nearbyPrefix .. tostring(id), value) end)
+  return pcall(function() updateRuntime.quests():SetFactStr(nearbyPrefix .. tostring(id), value) end)
 end
 local function rideFinished(item)
   if item.id ~= 'c_rollercoaster_ride' and item.id ~= 'c_rollercoaster_quest' then return false end
-  return require('rollercoaster-progress').complete(Game)
+  return modules.rollercoasterProgress.complete(Game)
 end
 local function branchStatus(item)
   local ok, value = pcall(readGameFact, item.branchFact)
@@ -698,7 +753,10 @@ local function stepAhead(item)
   return not item.objectiveAlt or readJournal(item.objectiveAlt, 'gameJournalQuestObjective') == 'inactive'
 end
 local function refreshMessages()
-  for path in pairs(requiredMessages) do messageStates[path]=readJournal(path,'gameJournalPhoneMessage') end
+  for path in pairs(requiredMessages) do
+    -- A succeeded phone entry is final for this save. Active entries can still fail.
+    if messageStates[path]~='succeeded' then messageStates[path]=readJournal(path,'gameJournalPhoneMessage') end
+  end
 end
 local function messageReached(path)
   local state=messageStates[path]
@@ -711,13 +769,13 @@ local function factRequirementState(name, minimum, exact)
   return value>=(minimum or 1) and 'available' or 'unavailable'
 end
 local function prerequisiteState(item)
-  if require('weapon-branches').routeStatus(item,readGameFact,readJournal) then return 'unavailable' end
+  if modules.weaponBranches.routeStatus(item,readGameFact,readJournal) then return 'unavailable' end
   if item.routeReward and doneByGame[item.routeReward] then return 'unavailable' end
-  if require('weapon-branches').closed(item,readGameFact,readJournal,function(target)
+  if modules.weaponBranches.closed(item,readGameFact,readJournal,function(target)
     if target.id then return doneByGame[target.id] or wasObserved(target) end
     return isCarried(target)
   end) then return 'unavailable' end
-  if require('ironclad-progress').closed(item,readGameFact,function(path)return readJournal(path,'gameJournalPhoneMessage')end) then return 'unavailable' end
+  if modules.ironcladProgress.closed(item,readGameFact,function(path)return readJournal(path,'gameJournalPhoneMessage')end) then return 'unavailable' end
   if item.hiddenDuring then
     local started = factRequirementState(item.hiddenDuring.started)
     local finished = factRequirementState(item.hiddenDuring.finished)
@@ -762,7 +820,7 @@ local function prerequisiteState(item)
   end
   if item.sourceAny then
     local state=sourceRules.any(item.sourceAny,readGameFact,function(stat)
-      local player=Game.GetPlayer()
+      local player=(updateRuntime.frame and updateRuntime.frame.player or Game.GetPlayer())
       return Game.GetStatsSystem():GetStatValue(player:GetEntityID(),Enum.new('gamedataStatType',stat))
     end)
     if state~='available' then return state end
@@ -785,7 +843,7 @@ local function prerequisiteState(item)
     if state~='active' and state~='succeeded' then return 'unavailable' end
   end
   if item.id=='c_ironclad_reward_1' then
-    return require('ironclad-progress').factory(readGameFact,readJournal,readJournal)
+    return modules.ironcladProgress.factory(readGameFact,readJournal,readJournal)
   end
   if item.requiredAnyMessages then
     local reached,unknown=false,false
@@ -812,7 +870,7 @@ local function needLost(item)
 end
 local function alreadyFound(item)
   activeOpportunities[item.id]=nil
-  if item.id=='c_secret_rooftop_wait' and (doneByGame[item.id] or require('solo-ending').pastChoice(readGameFact,readJournal)) then return true end
+  if item.id=='c_secret_rooftop_wait' and (doneByGame[item.id] or modules.soloEnding.pastChoice(readGameFact,readJournal)) then return true end
   if needLost(item) then return true end
   if readingAvailable(item) then return wasObserved(item) or wasShardRead(item) end
   if prerequisiteState(item)~='available' then return true end
@@ -882,18 +940,18 @@ end
 -- Active quests are now tracked by the game; succeeded ones are complete.
 -- Do not treat missing journal state or prerequisites as proof.
 local function resolvedActive(item)
-  if item.id=='c_secret_rooftop_wait' and (doneByGame[item.id] or require('solo-ending').pastChoice(readGameFact,readJournal)) then return true end
+  if item.id=='c_secret_rooftop_wait' and (doneByGame[item.id] or modules.soloEnding.pastChoice(readGameFact,readJournal)) then return true end
   if item.id=='c_ironclad_reward_1' then return prerequisiteState(item)~='available' end
   if item.id=='c_voodoo_download' or item.id=='c_voodoo_eavesdrop' then
-    if require('source-windows').closed(item,readGameFact,readJournal) then return true end
+    if modules.sourceWindows.closed(item,readGameFact,readJournal) then return true end
   end
   if needLost(item) then return true end
-  if require('card-needs').outcome(item,readGameFact,readJournal)=='done' then return true end
+  if modules.cardNeeds.outcome(item,readGameFact,readJournal)=='done' then return true end
   if item.collectionQuest then
     local state=readJournal(item.collectionQuest)
     if state=='succeeded' or state=='failed' then return true end
   end
-  if require('weapon-branches').routeStatus(item,readGameFact,readJournal) then return true end
+  if modules.weaponBranches.routeStatus(item,readGameFact,readJournal) then return true end
   if item.miniStoryEntryHint and prerequisiteState(item)~='available' then return true end
   if item.untilObjective and not item.objective and not readingAvailable(item) and questNavigation.disclosureState(Game,item)=='disclosed' then return true end
   if item.untilQuest then
@@ -964,20 +1022,21 @@ local function refreshAnchors()
   end
 end
 local function resetSessionState()
-  recipeKnown.reset();recipeTimer=0
+  updateRuntime.journalEnums={}
+  recipeKnown.reset();recipeTimer=.04
   historyOpen,historyPage=false,1
   skipped,listOpen,listPage={},false,1
   doneByGame={}
-  iconicCursor, iconicTimer = 1, 0
+  iconicCursor, iconicTimer = 1, .12
   mapNavigation.reset()
   mapLabels.reset()
   pins, attemptedPins = {}, {}
   updateRuntime.source=nil
-  referenceStates, referenceIndex, referenceTimer = {}, 1, 0
+  referenceStates, referenceIndex, referenceTimer = {}, 1, .16
   selectedReferences = {}
-  messageStates, messageTimer = {}, 0
+  messageStates, messageTimer = {}, .20
   rewardStates,rewardTimer={},2
-  readingCache,readingCursor,readingTimer={},1,0
+  readingCache,readingCursor,readingTimer={},1,.08
   activeOpportunities={}
   anchorTimer=2
   for _,item in ipairs(anchorItems) do item.x,item.y,item.z=nil,nil,nil end
@@ -1077,7 +1136,7 @@ end
 function updateRuntime.guideSource(row,entry,p)
   if not updateRuntime.stopSource() then return end
   for id in pairs(pins) do if not clearPin(id,'source selected') then return end end
-  local target=require('source-guide').target(row,entry)
+  local target=modules.sourceGuide.target(row,entry)
   mapPin(target,p)
   if pins[target.id] then
     updateRuntime.source=target
@@ -1095,11 +1154,17 @@ local function reconcilePins()
     checked = checked+1
     if checked>=4 then break end
   end
-  local ok, position = pcall(function() return Game.GetPlayer():GetWorldPosition() end)
-  if not ok or not position then return end
+  local position
+  local function ensurePosition()
+    if not position then
+      local ok,p=pcall(function()return updateRuntime.frame.player:GetWorldPosition()end)
+      if ok then position=p end
+    end
+    return position
+  end
   local checked=0
   for id,item in pairs(selectedReferences) do
-    if getState(id)==1 and mapAvailable(item) and item.x and item.y and not pins[id] and not attemptedPins[id] then
+    if getState(id)==1 and mapAvailable(item) and item.x and item.y and not pins[id] and not attemptedPins[id] and ensurePosition() then
       mapPin(item,position)
     end
     checked=checked+1
@@ -1108,12 +1173,12 @@ local function reconcilePins()
   for _ = 1, math.min(20, #allItems) do
     local item = allItems[pinIndex]
     pinIndex = pinIndex % #allItems + 1
-    local state = getState(item.id)
+    local state = updateRuntime.selection(item.id)
     if state == 1 then
       if item.reference then selectedReferences[item.id]=item end
       if resolvedActive(item) or not keepPin(item) then
         clearPin(item.id, 'scan')
-      elseif item.x and item.y and not pins[item.id] and not attemptedPins[item.id] then
+      elseif item.x and item.y and not pins[item.id] and not attemptedPins[item.id] and ensurePosition() then
         mapPin(item, position)
       end
     elseif state ~= nil and pins[item.id] then
@@ -1143,15 +1208,15 @@ local function objectiveDone(item)
   return item.objectiveAlt ~= nil and readJournal(item.objectiveAlt, 'gameJournalQuestObjective') == 'succeeded'
 end
 local function positiveDone(item)
-  if item.id=='c_secret_rooftop_wait' then return require('solo-ending').completed(readGameFact,readJournal) end
-  if require('activity-progress').previous(item.id,readGameFact) then return true end
+  if item.id=='c_secret_rooftop_wait' then return modules.soloEnding.completed(readGameFact,readJournal) end
+  if modules.activityProgress.previous(item.id,readGameFact) then return true end
   -- These receipts complete the encounter or decryption only. Never write a
   -- reading receipt. An active unread journal entry still needs to be opened.
   if item.id=='r_77' and readGameFact('ma_wbr_hil_105_finished')==1 then
     local info=journalReading.probe(Game,item.journal)
     if info.inactive then return true end
   end
-  if item.decryptionItemId and require('source-guide').cracked(item.decryptionItemId,{fact=readGameFact})
+  if item.decryptionItemId and modules.sourceGuide.cracked(item.decryptionItemId,{fact=readGameFact})
       and decryptionSource.probe(Game,item)=='unavailable' then return true end
   -- Both combat objectives point to the same room. Later events can also set
   -- Brick's death flag, so only a discovery or rescue confirms this hint.
@@ -1159,9 +1224,9 @@ local function positiveDone(item)
     return factRequirementState('q003_brick_found')=='available' or factRequirementState('q003_brick_saved')=='available'
   end
   if item.ownedFact and factRequirementState(item.ownedFact)=='available' then return true end
-  if require('ff06-route').done(item,readGameFact) then return true end
-  if require('ironclad-progress').done(item,readGameFact) then return true end
-  if require('card-needs').outcome(item,readGameFact,readJournal)=='done' then return true end
+  if modules.ff06Route.done(item,readGameFact) then return true end
+  if modules.ironcladProgress.done(item,readGameFact) then return true end
+  if modules.cardNeeds.outcome(item,readGameFact,readJournal)=='done' then return true end
   if outcomeReached(item) or questStarted(item) or objectiveDone(item) then return true end
   if item.doneFact and factRequirementState(item.doneFact) == 'available' then return true end
   if item.pet then return petState(item)=='complete' end
@@ -1207,7 +1272,7 @@ registerForEvent('onOverlayClose', function() overlayOpen = false end)
 registerForEvent('onShutdown', function() clearPins() end)
 registerForEvent('onInit', function()
   pcall(function()require('watson-droid').install(ObserveAfter,Game)end)
-  require('activity-progress').install(ObserveAfter,Game,itemsById,function(key)return GetLocalizedText(key)end)
+  modules.activityProgress.install(ObserveAfter,Game,itemsById,function(key)return GetLocalizedText(key)end)
   pcall(function()decryptionReading.install(ObserveAfter,Game)end)
   pcall(function() mapNavigation.install(ObserveAfter) end)
   pcall(function() mapLabels.install(ObserveAfter, mapNavigation.describe) end)
@@ -1231,7 +1296,7 @@ registerForEvent('onInit', function()
         for _, entry in ipairs(containerIds) do
           if hash == entry.hash then
             local item = entry.item
-            local saved = pcall(function() Game.GetQuestsSystem():SetFactStr(seenPrefix .. tostring(item.id), 1) end)
+            local saved = pcall(function() updateRuntime.quests():SetFactStr(seenPrefix .. tostring(item.id), 1) end)
             if saved then referenceStates[item.id] = 'complete' end
           end
         end
@@ -1255,49 +1320,61 @@ function updateRuntime.status(delta)
   end
 end
 function updateRuntime.ironcladFollow()
-  local previous,nextItem=require('ironclad-flow').next(allItems,getState,
+  local previous,nextItem=modules.ironcladFlow.next(allItems,getState,
     function(item)return doneByGame[item.id]==true end,alreadyFound,resolvedActive)
   if previous and setState(nextItem.id,1) then
     setState(previous.id,0)
     clearPin(previous.id,'next robot stage')
   end
 end
-registerForEvent('onUpdate', function(delta)
-  updateRuntime.status(tonumber(delta) or 0)
-  local hasPlayer = Game.GetPlayer() ~= nil
+function updateRuntime.tick(delta,player)
+  updateRuntime.status(delta)
+  local hasPlayer = player ~= nil
   if hadPlayer and not hasPlayer then
     clearPins(); resetSessionState()
   end
   hadPlayer = hasPlayer
   if not hasPlayer then return end
-  recipeTimer=recipeTimer+(tonumber(delta) or 0)
-  if recipeTimer>=.25 then recipeTimer=0;recipeKnown.step() end
-  updateRuntime.rewardStates(tonumber(delta) or 0)
-  readingTimer=readingTimer+(tonumber(delta) or 0)
+  updateRuntime.frame={player=player}
+  recipeTimer=recipeTimer+delta
+  if recipeTimer>=.25 then
+    recipeTimer=0
+    local book
+    recipeKnown.step(function()
+      if not book then
+        local system=Game.GetScriptableSystemsContainer():Get('CraftingSystem')
+        book=system and system:GetPlayerCraftBook()
+      end
+      return book
+    end)
+  end
+  updateRuntime.rewardStates(delta)
+  readingTimer=readingTimer+delta
   if readingTimer>=.25 then readingTimer=0;refreshDirectReadings() end
-  anchorTimer=anchorTimer+(tonumber(delta) or 0)
+  anchorTimer=anchorTimer+delta
   if anchorTimer>=2 then anchorTimer=0;refreshAnchors() end
-  iconicTimer = iconicTimer + (tonumber(delta) or 0)
-  if iconicTimer >= 0.25 then
-    iconicTimer = 0
-    iconicCursor = iconicOwnership.step(iconicCursor, 8,
-      function(key) return Game.GetQuestsSystem():GetFactStr(key) end,
-      function(key, value) Game.GetQuestsSystem():SetFactStr(key, value) end,
+  iconicTimer = iconicTimer + delta
+  -- Keep the fallback rate of 32 items/s, without bursts after a stall.
+  if iconicTimer >= .125 then
+    local count=iconicTimer>=.25 and 8 or 4
+    iconicTimer=iconicTimer % .125
+    iconicCursor = iconicOwnership.step(iconicCursor, count,
+      function(key) return updateRuntime.quests():GetFactStr(key) end,
+      function(key, value) updateRuntime.quests():SetFactStr(key, value) end,
       function(id) return isCarried({itemId=id}) end)
   end
-  referenceTimer = referenceTimer + (tonumber(delta) or 0)
+  referenceTimer = referenceTimer + delta
   if referenceTimer >= 0.25 then
     referenceTimer = 0
-    require('rollercoaster-progress').complete(Game)
-    require('ff06-route').observe(Game)
+    modules.rollercoasterProgress.complete(Game)
+    modules.ff06Route.observe(Game)
     scanReference()
   end
-  messageTimer=messageTimer+(tonumber(delta) or 0)
+  messageTimer=messageTimer+delta
   if messageTimer>=0.25 then messageTimer=0;refreshMessages() end
-  updateHintLocations()
-  pinTimer = pinTimer + (tonumber(delta) or 0)
-  if pinTimer >= 0.25 then pinTimer = 0; reconcilePins(); mapLabels.refresh() end
-  scanTimer = scanTimer + (tonumber(delta) or 0)
+  pinTimer = pinTimer + delta
+  if pinTimer >= 0.25 then pinTimer = 0; updateHintLocations(); reconcilePins(); mapLabels.refresh() end
+  scanTimer = scanTimer + delta
   if scanTimer >= 5 and not updateRuntime.backgroundScan.busy() then
     scanTimer = 0
     updateRuntime.backgroundScan.start(function(add, each)
@@ -1342,12 +1419,12 @@ registerForEvent('onUpdate', function(delta)
       inWorld=function(id)return decryptionSource.inWorld(Game,id)end,
       stored=function(id)return hasSingleItem({itemId=id})end,
       objective=function(path)return readJournal(path,'gameJournalQuestObjective')end,
-      sourceClosed=function(item)return require('weapon-branches').closed(item,readGameFact,readJournal,function(target)
+      sourceClosed=function(item)return modules.weaponBranches.closed(item,readGameFact,readJournal,function(target)
         if target.id then return doneByGame[target.id] or wasObserved(target) end
         return isCarried(target)
-      end) or require('source-windows').closed(item,readGameFact,readJournal)
-        or require('ironclad-progress').closed(item,readGameFact,function(path)return readJournal(path,'gameJournalPhoneMessage')end)end,
-      choiceOutcome=function(item)return require('card-needs').outcome(item,readGameFact,readJournal)end,
+      end) or modules.sourceWindows.closed(item,readGameFact,readJournal)
+        or modules.ironcladProgress.closed(item,readGameFact,function(path)return readJournal(path,'gameJournalPhoneMessage')end)end,
+      choiceOutcome=function(item)return modules.cardNeeds.outcome(item,readGameFact,readJournal)end,
 
       done = function(item) return doneByGame[item.id] == true end,
       sourcePending = function(item)
@@ -1358,7 +1435,7 @@ registerForEvent('onUpdate', function(delta)
       lost = function(item)
         if not needLost(item) then return nil end
         local need = cardNeeds[tostring(item.id)]
-        return i18n.f('Потеряно: %s можно было получить только в задании «%s», а оно уже завершено.', need.what, require('quest-titles')[need.quest] or need.quest)
+        return i18n.f('Потеряно: %s можно было получить только в задании «%s», а оно уже завершено.', need.what, modules.questTitles[need.quest] or need.quest)
       end,
       available = function(item) return isOpen(tostring(item.id)) end,
       journal = function(path, mode) if mode == 'after' then return readStory(path) end return readJournal(path) end,
@@ -1379,11 +1456,11 @@ registerForEvent('onUpdate', function(delta)
         local ok, status, reason = pcall(catalogStatus.classify,item,ctx)
         if ok then
           local hasHint,hint=pcall(currentHint,item)
-          local review=require('condition-review')
+          local review=modules.conditionReview
           if status=='closed' then reason=review.closedReason(item,ctx) or reason end
           local title=review.title(item,status,readingLabels)
           if title then hasHint,hint=true,title end
-          local known,point=pcall(require('source-guide').point,item,status,ctx)
+          local known,point=pcall(modules.sourceGuide.point,item,status,ctx)
           if status=='pickup' and not (known and point) then status='unknown' end
           cache[item.id]={status=status,reason=reason,hint=hasHint and hint or item.hint,source=known and point or nil}
         else
@@ -1401,13 +1478,13 @@ registerForEvent('onUpdate', function(delta)
       end
       add(function()
         catalogCache,progressByCategory=cache,counts
-        if updateRuntime.source and not require('source-guide').valid(updateRuntime.source,cache) then updateRuntime.stopSource() end
+        if updateRuntime.source and not modules.sourceGuide.valid(updateRuntime.source,cache) then updateRuntime.stopSource() end
         updateRuntime.twinStage=missableAlert.twinStage(activeWarnings)
         updateRuntime.states,updateRuntime.pendingStates=states,nil
       end)
       local position
       add(function()
-        local ok,p=pcall(function()return Game.GetPlayer():GetWorldPosition()end)
+        local ok,p=pcall(function()return (updateRuntime.frame and updateRuntime.frame.player or Game.GetPlayer()):GetWorldPosition()end)
         if ok then position=p end
       end)
       each(allItems,function(item)
@@ -1415,10 +1492,17 @@ registerForEvent('onUpdate', function(delta)
       end)
     end)
   end
+  if not updateRuntime.backgroundScan.busy() then return end
   updateRuntime.journalCache, updateRuntime.factCache = {}, {}
   local ok, err = updateRuntime.backgroundScan.step()
   updateRuntime.journalCache, updateRuntime.factCache = nil, nil
   if not ok then updateRuntime.pendingStates=nil;print('[HiddenContentFinder] background scan: ' .. tostring(err)) end
+end
+registerForEvent('onUpdate', function(delta)
+  -- A scan spans many frames. Native handles must never outlive this callback.
+  local ok,err=pcall(updateRuntime.tick,tonumber(delta) or 0,Game.GetPlayer())
+  updateRuntime.frame=nil
+  if not ok then error(err) end
 end)
 -- Picking and lists: a card the game has confirmed counts as finished, selected or not (no save
 -- write), so it is never offered again.
@@ -1502,7 +1586,7 @@ local function drawCatalog(pool, active, category, p, select, showRoute)
     local rows = groups[section.key]
     local first,groupText
     if section.key=='available' or section.key=='conditions' or section.key=='check' then
-      rows,first,groupText=require('source-guide').group(rows,catalogCache)
+      rows,first,groupText=modules.sourceGuide.group(rows,catalogCache)
     end
     if #rows > 0 and ui.section(T(section.label) .. ' · ' .. #rows, section.id) then
       local pageKey = category .. ':' .. section.key
@@ -1684,7 +1768,7 @@ local function drawWindow()
   -- Deduplicate only visible routes for this draw, including the selected card.
   local routes={}
   local function showRoute(item)
-    local route=require('weapon-branches').route(item)
+    local route=modules.weaponBranches.route(item)
     if route and not routes[route] then
       routes[route]=true
       ui.text('accent',route)
@@ -1715,7 +1799,7 @@ local function drawWindow()
     -- Something this card needs from another quest: have it, or how to get it.
     local need = cardNeeds[tostring(g.id)]
     if need and not journalMode and not isCarried({itemId=need.itemId}) then
-      local questTitle = require('quest-titles')[need.quest] or need.quest
+      local questTitle = modules.questTitles[need.quest] or need.quest
       local state=readJournal(need.quest)
       if state=='succeeded' or state=='failed' then
         ui.text('warn', i18n.f('Нужен %s. Загрузи сохранение до задания «%s».',need.what,questTitle))

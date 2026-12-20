@@ -1858,7 +1858,13 @@ local function drawWindow()
   end
   if ImGui.Button(T(historyOpen and 'Скрыть историю' or 'История подсказок'))then historyOpen=not historyOpen;historyPage=1 end
   ImGui.SameLine()
-  if ImGui.Button(i18n.lang() == 'en' and 'Русский' or 'English') and i18n.set(i18n.lang() == 'en' and 'ru' or 'en') then
+  local nextLang, langLabel = 'ru', 'Русский'
+  if i18n.lang() == 'ru' then
+    nextLang, langLabel = 'en', 'English'
+  elseif i18n.lang() == 'en' then
+    nextLang, langLabel = 'zh', '简体中文'
+  end
+  if ImGui.Button(langLabel) and i18n.set(nextLang) then
     scanTimer = 5; statusText, errorText = '', ''
     if target and pins[target.id] then updatePinText(target) end
   end

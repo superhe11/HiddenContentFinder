@@ -1,14 +1,22 @@
 # Hidden Content Finder
 
-A [Cyber Engine Tweaks](https://www.nexusmods.com/cyberpunk2077/mods/107) overlay for Cyberpunk 2077 with 500 tracking cards for hidden locations, missable quest steps and rewards. English is the default language. Russian is included.
+A [Cyber Engine Tweaks](https://www.nexusmods.com/cyberpunk2077/mods/107) overlay for Cyberpunk 2077 with 500 tracking cards for hidden locations, missable quest steps and rewards. English is the default language. Russian and Simplified Chinese are included.
 
 [Download on Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41339)
 
-## Version 1.1.0
+## Version 1.1.1
 
-[Download the installable ZIP](https://github.com/superhe11/HiddenContentFinder/releases/download/v1.1.0/HiddenContentFinder-1.1.0.zip)
+[Download the installable ZIP](https://github.com/superhe11/HiddenContentFinder/releases/download/v1.1.1/HiddenContentFinder-1.1.1.zip)
 
-The update adds 193 hidden locations with journal entries, 58 item and stash cards, 17 iconic weapon cards, 6 quest cards and 2 vehicle cards. It also updates 15 map positions. All 224 previous card IDs are preserved. Disclosed Hidden Gems is not required.
+Version 1.1.1 adds Simplified Chinese by [RelyonBigBlueFatWhale](https://github.com/RelyonBigBlueFatWhale). The catalog is unchanged from 1.1.0.
+
+## Language
+
+Use the language button in the overlay to cycle through English, 简体中文 and Русский. The choice is saved in `settings.json`. To display Chinese characters, use a CET font that supports Simplified Chinese.
+
+## Catalog
+
+Version 1.1.0 added 193 hidden locations with journal entries, 58 item and stash cards, 17 iconic weapon cards, 6 quest cards and 2 vehicle cards. It also updates 15 map positions. All 224 previous card IDs are preserved. Disclosed Hidden Gems is not required.
 
 ## Installation
 

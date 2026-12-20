@@ -1,8 +1,14 @@
 # Hidden Content Finder
 
-A [Cyber Engine Tweaks](https://www.nexusmods.com/cyberpunk2077/mods/107) overlay for Cyberpunk 2077 with 224 tracking cards for hidden locations, missable quest steps and rewards. English is the default language. Russian is included.
+A [Cyber Engine Tweaks](https://www.nexusmods.com/cyberpunk2077/mods/107) overlay for Cyberpunk 2077 with 224 tracking cards for hidden locations, missable quest steps and rewards. English is the default language. Russian and Simplified Chinese are included.
 
 [Download on Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41339)
+
+## Language
+
+Use the language button at the bottom of the overlay to cycle between English, 简体中文 and Русский. The choice is saved in `settings.json`.
+
+Chinese text needs a CJK-capable CET font. On a Chinese Windows install CET selects it automatically; otherwise set `font.language` in CET's `config.json` to `ChineseSimplifiedCommon`, or to `ChineseFull` with the bundled `NotoSansSC-Regular.otf` for the complete character set.
 
 ## Installation
 

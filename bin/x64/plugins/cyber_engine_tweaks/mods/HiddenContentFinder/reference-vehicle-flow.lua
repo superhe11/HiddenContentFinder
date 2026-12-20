@@ -1,0 +1,2 @@
+-- Explicit native quest links for two existing sources; no duplicate cards or ownership aliases.
+return {[54]={vehicle="Vehicle.v_sport2_quadra_type66_nomad_tribute", navigationQuest="quests/minor_quest/mq050_ken_block_tribute", label="Тайп-66 «Хун»"}, [305]={vehicle="Vehicle.v_sport1_rayfield_caliburn_02_player", navigationQuest="quests/minor_quest/mq046_cave_vehicle", label="Калибурн «Мракмобиль»", nativePre={{type="fact", name="q103_done", op="GreaterOrEqual", value=1}, {type="streetCred", name="StreetCred", op="GreaterOrEqual", value=34}}}}

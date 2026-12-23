@@ -34,6 +34,34 @@ function M.done(item,read)
  end
  return false
 end
+-- q110_shards.questphase, phase 7. Node 67 joins all eight terminals.
+-- It enables the church file and sets mainframe_used. Node 13 waits for
+-- the read counter (it can exceed 1). The junkyard clue is optional.
+local dump,servers,success,mat='c_ff06_tyromanta','c_ff06_servers','c_ff06_success','c_ff06_mattress'
+function M.progress(done,read)
+ local function positive(key)
+  local ok,value=pcall(read,key)
+  return ok and type(value)=='number' and value>=1
+ end
+ local file=positive('mq006_rollercoaster_file_003_read')
+ if not file and not positive('mq006_mainframe_used') then return end
+ -- Only the full terminal path requires the maze. A vehicle shortcut does not.
+ done.c_ff06_church,done.c_ff06_arcade_entry,done.c_ff06_maze=true,true,true
+ done[dump],done[servers]=true,true
+ if file then done[success]=true end
+end
+function M.follow(states,done)
+ if not done[servers] or done.r_147 then return end
+ local current
+ for id,state in pairs(states) do
+  if state==1 then
+   if current or not done[id] or (id~=dump and id~=servers and id~=success) then return end
+   current=id
+  end
+ end
+ local nextId=done[success] and mat or success
+ if current and states[nextId]==0 then return current,nextId end
+end
 function M.apply(catalog,sources)
  local final
  for _,source in ipairs(sources)do
@@ -53,8 +81,8 @@ function M.apply(catalog,sources)
    item.hintFact='mws_se5_03_secret_level_unlocked'
    item.repeatHint=label..'секретный уровень открыт: лифтом спустись на −10, пройди лабиринт и заверши аркаду.'
   end
-  -- Steps 4–8 guide the player to one reward. Retire them together when it is
-  -- unlocked, without inferring any arcade result or writing laptop facts.
+  -- Keep the terminal guide accessible even if the player skips the clue.
+  if id=='ff06_tyromanta' then item.terminalGuide=servers end
   if previous then item.chainPrev='c_'..previous end
   if index>3 then item.routeReward='r_'..final.id end
   catalog[#catalog+1]=item

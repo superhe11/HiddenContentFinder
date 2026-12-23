@@ -34,6 +34,7 @@ local missing={
 }
 function M.missing(id)return missing[id] end
 local decryptFacts={
+  ['Items.q003_chip']='q003_militech_virus_removed',
   ['Items.we_ep1_05_drone_shard_002']='we_ep1_05_drone_shard_002_cracked',
   ['Items.q005_saburo_data_carrier']='q005_hacked_saburo_data_carrier',
   ['Items.sts_ep1_03_jason_shard']='sts_ep1_03_shard_cracked',

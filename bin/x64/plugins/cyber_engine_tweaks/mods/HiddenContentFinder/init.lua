@@ -667,7 +667,10 @@ local function markNearby(id, value)
 end
 local function rideFinished(item)
   if item.id ~= 'c_rollercoaster_ride' and item.id ~= 'c_rollercoaster_quest' then return false end
+  -- mq006_02_finale.scene node 165 succeeds after the trip, before exit.
   return modules.rollercoasterProgress.complete(Game)
+    or readJournal('quests/minor_quest/mq006_rollercoaster/mq006_rollercoaster/06_enjoy_the_ride',
+                   'gameJournalQuestObjective')=='succeeded'
 end
 local function branchStatus(item)
   local ok, value = pcall(readGameFact, item.branchFact)
@@ -1216,7 +1219,9 @@ local function positiveDone(item)
     local info=journalReading.probe(Game,item.journal)
     if info.inactive then return true end
   end
-  if item.decryptionItemId and modules.sourceGuide.cracked(item.decryptionItemId,{fact=readGameFact})
+  if item.decryptionItemId and (modules.sourceGuide.cracked(item.decryptionItemId,{fact=readGameFact})
+      or (item.decryptionItemId=='Items.q003_chip' and readJournal(
+        'quests/main_quest/prologue/q003_maelstrom/militech/04_remove_malware','gameJournalQuestObjective')=='succeeded'))
       and decryptionSource.probe(Game,item)=='unavailable' then return true end
   -- Both combat objectives point to the same room. Later events can also set
   -- Brick's death flag, so only a discovery or rescue confirms this hint.
@@ -1263,6 +1268,7 @@ local function autoComplete(add, each)
   add(function()
   -- The vehicle can be scanned after its guides. Use only this scan's results.
   for id,reward in pairs(guides) do if done[reward] then finish(id) end end
+  modules.ff06Route.progress(done,readGameFact)
   doneByGame=done
   HiddenContentFinderDone=done -- read-only: cards the game has confirmed (used by tests)
   end)
@@ -1327,6 +1333,16 @@ function updateRuntime.ironcladFollow()
     clearPin(previous.id,'next robot stage')
   end
 end
+function updateRuntime.ff06Follow(states)
+  local old,nextId=modules.ff06Route.follow(states,doneByGame)
+  if not old then return end
+  local nextItem=itemsById[nextId]
+  if not nextItem or alreadyFound(nextItem) or resolvedActive(nextItem) then return end
+  if getState(old)==1 and getState(nextId)==0 and setState(nextId,1) then
+    if setState(old,0) then clearPin(old,'next FF06 stage')
+    else setState(nextId,0) end
+  end
+end
 function updateRuntime.tick(delta,player)
   updateRuntime.status(delta)
   local hasPlayer = player ~= nil
@@ -1387,6 +1403,7 @@ function updateRuntime.tick(delta,player)
         present[tostring(item.id)] = item
         states[item.id]=getState(item.id)
       end)
+      add(function()updateRuntime.ff06Follow(states)end)
     local function isOpen(id, includeFuture)
       local item = present[id]
       if not item or doneByGame[item.id] then return false end
@@ -1849,6 +1866,9 @@ local function drawWindow()
         elseif result=='not_confirmed' then errorText='Выбери цель в журнале.'
         else errorText='Нет доступной цели. Проверь журнал задания.' end
       end
+    end
+    if g.terminalGuide and not doneByGame[g.terminalGuide] and action(T('К терминалам')..'##ff06_next') then
+      select(itemsById[g.terminalGuide])
     end
   end
   ui.separator()

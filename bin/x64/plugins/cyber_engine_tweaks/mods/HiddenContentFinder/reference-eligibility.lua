@@ -11,6 +11,13 @@ end
 function M.assess(item, readFact, hasItem, shardRead, readStat, dayReady, vehicleUnlocked, knowsRecipe, shardAvailable)
   -- Conflicting location/source data cannot establish access, even with an item.
   if item.sourceUncertain then return 'unknown' end
+  -- Placing the Konpeki egg consumes it. Hatching is a separate home card.
+  if item.item=='Items.q005_iguana_egg' and not item.journal and not item.rewardUncertain then
+    for _,key in ipairs({'mws_wat_02_egg_placed','mws_wat_02_iguana_hatched'}) do
+      local ok,value=pcall(readFact,key)
+      if ok and type(value)=='number' and value>=1 then return 'complete' end
+    end
+  end
   if item.item and not item.journal and not item.rewardUncertain then
     local ok, found = pcall(hasItem, item.item)
     if ok and found == true then return 'complete' end

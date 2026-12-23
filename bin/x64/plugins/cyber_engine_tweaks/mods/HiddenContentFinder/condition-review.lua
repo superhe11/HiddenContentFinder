@@ -27,6 +27,10 @@ local function shard(item,ctx)
   local id=item.decryptionItemId
   if sourceGuide.cracked(id,ctx) then return 'unknown' end
   if ctx.stored and ctx.stored(id) then return 'conditions','Забери чип из тайника Ви и взломай его в разделе «Журнал» → «Чипы».' end
+  if id=='Items.q003_chip' then
+    if yes(ctx,'q003_militech_virus_uploaded') then return 'closed','Ты расплатился заражённым чипом. Чтобы взломать его, загрузи сохранение до сделки с Ройсом.' end
+    if yes(ctx,'q003_militech_chip') then return 'unknown' end
+  end
   -- Cleanup locks the station even if its container still holds the shard.
   if id=='Items.sts_ep1_10_crackable_shard' and yes(ctx,'sts_ep1_10_cleanup_done') then
     return 'closed','После заказа «Акробатические трюки» участок заперт.'

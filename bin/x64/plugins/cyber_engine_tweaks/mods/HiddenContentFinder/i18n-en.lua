@@ -699,4 +699,6 @@ return {
   ["Проверь этот предмет у Герольда на чёрном рынке стадиона."] = "Check Herold's stock at the stadium black market.",
   ["Для каюты на «Эбунике» нужна ключ-карта Смэшера."] = "You need Smasher's access card for the cabin on the Ebunike.",
   ["Вы с Джуди остались друзьями. Комплект появляется только при романе."] = "You and Judy stayed friends. The outfit only appears if you romance her.",
+  ["Ты расплатился заражённым чипом. Чтобы взломать его, загрузи сохранение до сделки с Ройсом."] = "You paid with the infected chip. To crack it, load a save from before the deal with Royce.",
+  ["К терминалам"] = "Go to terminals",
 }

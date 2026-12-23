@@ -4,11 +4,13 @@ A [Cyber Engine Tweaks](https://www.nexusmods.com/cyberpunk2077/mods/107) overla
 
 [Download on Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41339)
 
-## Version 1.1.1
+## Version 1.1.2
 
-[Download the installable ZIP](https://github.com/superhe11/HiddenContentFinder/releases/download/v1.1.1/HiddenContentFinder-1.1.1.zip)
+[Download the installable ZIP](https://github.com/superhe11/HiddenContentFinder/releases/download/v1.1.2/HiddenContentFinder-1.1.2.zip)
 
-Version 1.1.1 adds Simplified Chinese by [RelyonBigBlueFatWhale](https://github.com/RelyonBigBlueFatWhale). The catalog is unchanged from 1.1.0.
+Version 1.1.2 fixes progress tracking for FF:06:B5, the iguana egg, the Militech Datashard and the Pacifica rollercoaster. The catalog still contains 500 cards.
+
+Simplified Chinese translation by [RelyonBigBlueFatWhale](https://github.com/RelyonBigBlueFatWhale).
 
 ## Language
 

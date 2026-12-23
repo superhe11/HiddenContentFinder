@@ -1,4 +1,4 @@
--- Hidden Content Finder 1.1.1. Used with permission.
+-- Hidden Content Finder 1.1.2. Used with permission.
 -- Data contributors: Darkcopse and Hundsfott.
 -- Coordinates, rewards and conditions adapted from Disclosed Hidden Gems 1.0.1 by nolvalir.
 -- https://www.nexusmods.com/cyberpunk2077/mods/29021

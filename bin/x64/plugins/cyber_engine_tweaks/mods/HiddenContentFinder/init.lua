@@ -216,6 +216,7 @@ for _, item in ipairs(referenceGems) do
   end
 end
 require('iconic-source-aliases').apply(allItems)
+iconicOwnership.attachTiers(allItems)
 local cardNeeds = require('card-needs').apply(allItems)
 require('weapon-disclosure-rules').apply(allItems)
 require('weapon-branches').apply(allItems)
@@ -248,6 +249,7 @@ local entranceRequirements = {
   r_229 = 'Требуется 20 силы.',
 }
 for _, item in ipairs(allItems) do
+  if item.id=='r_33' and item.item=='Items.Preset_Omaha_Suzie' then item.ownedFact='omaha_suzie_owned' end
   local exact = exactPoints[tostring(item.id)]
   if exact then
     item.x, item.y, item.z = exact.x, exact.y, exact.z
@@ -432,8 +434,10 @@ local function hasSingleItem(item)
       if frame then frame.isV=isV end
     end
     if not isV then return nil end
-    local itemId = ItemID.CreateQuery(TweakDBID.new(item.itemId))
+    local record = TweakDBID.new(item.itemId)
+    local itemId = ItemID.CreateQuery(record)
     local ts = updateRuntime.transactions()
+    if frame and iconicOwnership.key(item.itemId) and iconicOwnership.inHand(frame,ts,player,record) then return true end
     local function quantity(owner)
       local n=ts:GetItemQuantity(owner,itemId)
       if type(n)=='number' and n>=0 and n%1==0 then return n end
@@ -1060,9 +1064,18 @@ local function resetSessionState()
 end
 local function updatePinText(g)
   if not pins[g.id] then return end
+  -- Catalog titles can replace actions in list rows. Use the actual card on the HUD.
+  local hint
+  if g.sourceId then
+    local entry=catalogCache[g.sourceId]
+    hint=entry and (entry.reason or entry.hint) or g.hint
+  else
+    local ok,value=pcall(currentHint,g)
+    if ok then hint=value end
+  end
   mapNavigation.register(pins[g.id], {
-    title = T(g.label or (g.id=='c_mox' and 'Квартира Джуди' or 'Секретное место')),
-    hint = T(g.sourceId and g.hint or (catalogCache[g.id] and catalogCache[g.id].hint) or g.hint or ''),
+    title='Hidden Content Finder',
+    hint=T(hint or g.hint or g.label or 'Секретное место'),
   })
 end
 local function mapAvailable(item)
@@ -1147,7 +1160,7 @@ function updateRuntime.guideSource(row,entry,p)
   end
 end
 local function reconcilePins()
-  if updateRuntime.source then return end
+  if updateRuntime.source then updatePinText(updateRuntime.source);return end
   local checked = 0
   for id in pairs(pins) do
     local item = itemsById[id]
@@ -1278,10 +1291,14 @@ registerForEvent('onOverlayClose', function() overlayOpen = false end)
 registerForEvent('onShutdown', function() clearPins() end)
 registerForEvent('onInit', function()
   pcall(function()require('watson-droid').install(ObserveAfter,Game)end)
-  modules.activityProgress.install(ObserveAfter,Game,itemsById,function(key)return GetLocalizedText(key)end)
+  modules.activityProgress.install(ObserveAfter,Game,itemsById,function(key)return GetLocalizedText(key)end,
+    function(id)
+      referenceStates[id]='complete'
+      scanTimer=5
+    end)
   pcall(function()decryptionReading.install(ObserveAfter,Game)end)
   pcall(function() mapNavigation.install(ObserveAfter) end)
-  pcall(function() mapLabels.install(ObserveAfter, mapNavigation.describe) end)
+  pcall(function() mapLabels.install(ObserveAfter, mapNavigation.describe, mapNavigation.hasLabels) end)
   if type(ObserveAfter)=='function' then
     pcall(function()
       ObserveAfter('PlayerPuppet','OnItemAddedToInventory',function(player,event)
@@ -1886,7 +1903,9 @@ local function drawWindow()
   end
   if ImGui.Button(langLabel) and i18n.set(nextLang) then
     scanTimer = 5; statusText, errorText = '', ''
-    if target and pins[target.id] then updatePinText(target) end
+    if updateRuntime.source then updatePinText(updateRuntime.source)
+    elseif target and pins[target.id] then updatePinText(target) end
+    mapLabels.refresh()
   end
   if historyOpen then
     local rows,counts,page,pages,total=progressHistory.page(pool,updateRuntime.cachedState,resolved,historyPage,doneByGame) -- history follows the open tab ('Все' = everything)

@@ -14,6 +14,39 @@ for _, item in ipairs(items) do
   keys[item.itemId] = shared[item.itemId] and item.key:gsub('_item_', '_vi_item_') or item.key
 end
 function M.key(id) return keys[id] end
+-- Older saves can hold the crafted tier instead of the original pickup.
+-- Match only exact tier records present in the native iconic index.
+function M.attachTiers(items)
+  for _,item in ipairs(items) do
+    local id=item.itemId or item.item
+    if keys[id] and not shared[id] and not item.journalShard and not (item.reference and item.journal)
+      and not item.rewardUncertain and not item.sourceUncertain then
+      for _,suffix in ipairs({'_Rare','_Epic','_Legendary'}) do
+        local tier=id..suffix
+        if keys[tier] then
+          local aliases=item.itemAliases or {}
+          local found=false
+          for _,alias in ipairs(aliases) do if alias==tier then found=true;break end end
+          if not found then aliases[#aliases+1]=tier end
+          item.itemAliases=aliases
+        end
+      end
+    end
+  end
+end
+
+local function equipped(ts,player)
+  local weapon=ts:GetItemInSlot(player,TweakDBID.new('AttachmentSlots.WeaponRight'))
+  if weapon then return ItemID.GetTDBID(weapon:GetItemID()) end
+end
+function M.inHand(frame,ts,player,record)
+  if not frame.handChecked then
+    frame.handChecked=true
+    local ok,id=pcall(equipped,ts,player)
+    if ok then frame.hand=id end
+  end
+  return frame.hand~=nil and frame.hand==record
+end
 function M.cardKey(item)
   if shared[item.itemId] then return keys[item.itemId] end
   return 'hc_finder_v1_seen_'..tostring(item.id)

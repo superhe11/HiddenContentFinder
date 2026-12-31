@@ -4,11 +4,11 @@ A [Cyber Engine Tweaks](https://www.nexusmods.com/cyberpunk2077/mods/107) overla
 
 [Download on Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/41339)
 
-## Version 1.1.2
+## Version 1.1.3
 
-[Download the installable ZIP](https://github.com/superhe11/HiddenContentFinder/releases/download/v1.1.2/HiddenContentFinder-1.1.2.zip)
+[Download the installable ZIP](https://github.com/superhe11/HiddenContentFinder/releases/download/v1.1.3/HiddenContentFinder-1.1.3.zip)
 
-Version 1.1.2 fixes progress tracking for FF:06:B5, the iguana egg, the Militech Datashard and the Pacifica rollercoaster. The catalog still contains 500 cards.
+Version 1.1.3 fixes map and HUD labels for tracked locations, improves detection of Lizzie and upgraded iconic weapons, and fixes tracking for **Relax with the cat**. If you met the cat before installing the mod, you may need to sit down again.
 
 Simplified Chinese translation by [RelyonBigBlueFatWhale](https://github.com/RelyonBigBlueFatWhale).
 

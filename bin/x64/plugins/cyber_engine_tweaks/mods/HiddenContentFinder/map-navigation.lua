@@ -71,6 +71,10 @@ function M.register(id, text)
   if idKey then labels[idKey] = text end
 end
 
+function M.hasLabels()
+  return next(labels)~=nil
+end
+
 function M.describe(mappin)
   if mappin then return labels[key(mappin:GetNewMappinID())] end
 end
